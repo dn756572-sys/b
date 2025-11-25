@@ -1,0 +1,453 @@
+openapi: 3.0.0
+info:
+  title: University Bookstore API
+  description: Comprehensive backend API for university bookstore management system
+  version: 1.0.0
+  contact:
+    name: API Support
+    email: support@bookstore.university.edu
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: http://localhost:5000/api
+    description: Development server
+  - url: https://api.bookstore.university.edu/api
+    description: Production server
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  
+  schemas:
+    User:
+      type: object
+      properties:
+        _id:
+          type: string
+          example: "507f1f77bcf86cd799439011"
+        universityId:
+          type: string
+          example: "STU2024001"
+        email:
+          type: string
+          format: email
+          example: "student@university.edu"
+        firstName:
+          type: string
+          example: "John"
+        lastName:
+          type: string
+          example: "Doe"
+        role:
+          type: string
+          enum: [student, faculty, admin, staff]
+          example: "student"
+        department:
+          type: string
+          example: "Computer Science"
+        isVerified:
+          type: boolean
+          example: true
+        isActive:
+          type: boolean
+          example: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    Book:
+      type: object
+      properties:
+        _id:
+          type: string
+        isbn:
+          type: string
+          example: "978-0123456789"
+        title:
+          type: string
+          example: "Advanced Programming"
+        authors:
+          type: array
+          items:
+            type: string
+        publisher:
+          type: string
+        price:
+          type: object
+          properties:
+            original:
+              type: number
+              example: 99.99
+            discounted:
+              type: number
+              example: 79.99
+            studentDiscount:
+              type: number
+              example: 20
+        inventory:
+          type: object
+          properties:
+            quantity:
+              type: number
+              example: 50
+            lowStockThreshold:
+              type: number
+              example: 10
+        status:
+          type: string
+          enum: [active, inactive, out_of_stock, discontinued]
+          example: "active"
+
+    Order:
+      type: object
+      properties:
+        _id:
+          type: string
+        orderNumber:
+          type: string
+          example: "ORD-20231201-0001"
+        user:
+          $ref: '#/components/schemas/User'
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              book:
+                $ref: '#/components/schemas/Book'
+              quantity:
+                type: number
+                example: 1
+              price:
+                type: number
+                example: 79.99
+        totalAmount:
+          type: object
+          properties:
+            subtotal:
+              type: number
+              example: 79.99
+            discount:
+              type: number
+              example: 0
+            tax:
+              type: number
+              example: 6.4
+            shipping:
+              type: number
+              example: 0
+            grandTotal:
+              type: number
+              example: 86.39
+        status:
+          type: string
+          enum: [pending, confirmed, processing, shipped, delivered, cancelled, refunded]
+          example: "pending"
+        createdAt:
+          type: string
+          format: date-time
+
+  responses:
+    UnauthorizedError:
+      description: Access token is missing or invalid
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              status:
+                type: string
+                example: "error"
+              message:
+                type: string
+                example: "Please login to access this resource"
+
+    NotFoundError:
+      description: The specified resource was not found
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              status:
+                type: string
+                example: "error"
+              message:
+                type: string
+                example: "Book not found"
+
+    ValidationError:
+      description: Validation failed
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              status:
+                type: string
+                example: "error"
+              message:
+                type: string
+                example: "Validation failed"
+              errors:
+                type: array
+                items:
+                  type: object
+
+paths:
+  /auth/register:
+    post:
+      summary: Register a new user
+      tags: [Authentication]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [universityId, email, password, firstName, lastName, role]
+              properties:
+                universityId:
+                  type: string
+                  example: "STU2024001"
+                email:
+                  type: string
+                  format: email
+                  example: "student@university.edu"
+                password:
+                  type: string
+                  format: password
+                  minLength: 6
+                  example: "securepassword123"
+                firstName:
+                  type: string
+                  example: "John"
+                lastName:
+                  type: string
+                  example: "Doe"
+                role:
+                  type: string
+                  enum: [student, faculty, admin]
+                  example: "student"
+                department:
+                  type: string
+                  example: "Computer Science"
+                program:
+                  type: string
+                  example: "BSc Computer Science"
+      responses:
+        201:
+          description: User registered successfully
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: "success"
+                  message:
+                    type: string
+                    example: "User registered successfully"
+                  data:
+                    type: object
+                    properties:
+                      user:
+                        $ref: '#/components/schemas/User'
+                      token:
+                        type: string
+                        example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+        400:
+          $ref: '#/components/responses/ValidationError'
+        409:
+          description: User already exists
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: "error"
+                  message:
+                    type: string
+                    example: "User with this university ID or email already exists"
+
+  /auth/login:
+    post:
+      summary: Login user
+      tags: [Authentication]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [universityId, password]
+              properties:
+                universityId:
+                  type: string
+                  example: "STU2024001"
+                password:
+                  type: string
+                  format: password
+                  example: "securepassword123"
+      responses:
+        200:
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: "success"
+                  message:
+                    type: string
+                    example: "Login successful"
+                  data:
+                    type: object
+                    properties:
+                      user:
+                        $ref: '#/components/schemas/User'
+                      token:
+                        type: string
+                        example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+        401:
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: "error"
+                  message:
+                    type: string
+                    example: "Invalid university ID or password"
+
+  /books:
+    get:
+      summary: Get all books
+      tags: [Books]
+      parameters:
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+          description: Page number
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 12
+          description: Number of items per page
+        - in: query
+          name: search
+          schema:
+            type: string
+          description: Search in title and description
+        - in: query
+          name: category
+          schema:
+            type: string
+          description: Filter by category ID
+        - in: query
+          name: minPrice
+          schema:
+            type: number
+          description: Minimum price filter
+        - in: query
+          name: maxPrice
+          schema:
+            type: number
+          description: Maximum price filter
+      responses:
+        200:
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: "success"
+                  results:
+                    type: integer
+                    example: 10
+                  data:
+                    type: object
+                    properties:
+                      books:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/Book'
+                      pagination:
+                        type: object
+                        properties:
+                          current:
+                            type: integer
+                            example: 1
+                          pages:
+                            type: integer
+                            example: 5
+                          total:
+                            type: integer
+                            example: 50
+
+  /health:
+    get:
+      summary: Health check
+      tags: [System]
+      responses:
+        200:
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: "success"
+                  message:
+                    type: string
+                    example: "University Bookstore API is running!"
+                  timestamp:
+                    type: string
+                    format: date-time
+                  environment:
+                    type: string
+                    example: "development"
+                  version:
+                    type: string
+                    example: "1.0.0"
+
+tags:
+  - name: Authentication
+    description: User authentication and authorization
+  - name: Books
+    description: Book catalog management
+  - name: Orders
+    description: Order management
+  - name: Users
+    description: User management
+  - name: Analytics
+    description: Analytics and reporting
+  - name: System
+    description: System operations
